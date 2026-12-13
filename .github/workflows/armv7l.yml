@@ -1,0 +1,93 @@
+name: Build armv7l
+
+# 独立于上游 release.yml：只做「取上游 asar + 换 armv7l Electron + 打包」，不编译、不跑 e2e。
+# 上游 release.yml 的 5 个 job 互相依赖，塞进去任何一个失败都会拖垮整条链，故单独一个文件。
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [armv7l]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: armv7l-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BILI_TAG: v1.21.1-1          # 上游 asar 资产所在的 release tag
+  ELECTRON_ARCH: armv7l        # Electron 的架构命名
+  DEB_ARCH: armhf              # dpkg 的架构命名（两者不同，必须分开传）
+
+jobs:
+  package:
+    name: Package armv7l
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch upstream asar (arch-independent)
+        run: |
+          set -euo pipefail
+          version=$(cat conf/bilibili_version)
+          echo "BILIBILI_VERSION=$version" >> "$GITHUB_ENV"
+          mkdir -p tmp/in
+          url="https://github.com/msojocs/bilibili-linux/releases/download/${BILI_TAG}/bilibili-asar-${BILI_TAG}.tar.gz"
+          echo "downloading: $url"
+          wget -q --tries=3 --timeout=120 -O tmp/in/asar.tar.gz "$url"
+          ls -lh tmp/in/asar.tar.gz
+          tar -zxf tmp/in/asar.tar.gz -C .
+          test -f app/app.asar
+          test -f bin/bilibili
+          ls -l app | head
+          du -sh app bin
+
+      - name: Fetch Electron (armv7l)
+        env:
+          BUILD_ARCH: armv7l
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq wget unzip file
+          tools/update-electron.sh
+          echo "--- electron/ 内容（前 20 行）---"
+          ls -l electron | head -20
+          file electron/electron
+          file electron/electron | grep -q "ELF 32-bit LSB.*ARM, EABI5"
+          test -x electron/electron
+          test -f electron/resources/default_app.asar
+
+      - name: Pack tar.gz
+        run: |
+          set -euo pipefail
+          out="tmp/out/bilibili-${BILIBILI_VERSION}-armv7l.tar.gz"
+          mkdir -p tmp/out
+          tar -zcf "$out" bin app electron
+          sha256sum "$out" | tee "$out.sha256"
+          ls -lh tmp/out
+
+      - name: Build deb (armhf)
+        id: deb
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -qq build-essential fakeroot devscripts debhelper
+          mkdir -p tmp/build
+          BUILD_ARCH="$DEB_ARCH" tools/build-deepin.sh "v${BILIBILI_VERSION}-armv7l"
+          ls -lh tmp/build
+          dpkg-deb -f tmp/build/*.deb Package Version Architecture
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bilibili-armv7l
+          path: |
+            tmp/out/*.tar.gz
+            tmp/out/*.sha256
+            tmp/build/*.deb
+          if-no-files-found: warn
+          retention-days: 14
