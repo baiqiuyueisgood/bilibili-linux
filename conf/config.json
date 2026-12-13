@@ -8,6 +8,7 @@
     "//6": "loongarch64（旧世界）：只有 msojocs/electron-loongarch 的 22.3.27 可用；该仓库无 SHASUMS256.txt，必须关闭校验。",
     "//7": "龙芯新旧世界的 process.arch 都是 loong64，龙芯用户必须显式设置 BUILD_ARCH，否则会解析到新世界那份。",
     "//8": "package.json 的 electron devDependency 已钉到与 x64 相同的版本，让打包兜底版本也一致；它只用于 TS 类型（src/inject/*.ts 的 import），不参与打包版本决策，升级 x64 时记得同步。",
+    "//9": "armv7l：官方 Electron 只发到 43.x（44/45 起没有 linux-armv7l 资产）。43.7.6 与本机 EchoMusic 同版本，已在 armhf 设备上验证可跑；app.asar 与架构无关，armv7l 只是替换 electron/ 二进制，而 dpkg 的架构名是 armhf（见 tools/build-deepin.sh，调用时必须传 BUILD_ARCH=armhf）。",
     "urls": {
       "x64": {
         "version": "45.5.0",
@@ -28,6 +29,10 @@
         "template": "https://github.com/msojocs/electron-loongarch/releases/download/v${version}/electron-v${version}-linux-loongarch64.zip",
         "mirror": "https://github.com/msojocs/electron-loongarch/releases/download/",
         "isVerifyChecksum": false
+      },
+      "armv7l": {
+        "version": "43.7.6",
+        "template": "https://github.com/electron/electron/releases/download/v${version}/electron-v${version}-linux-armv7l.zip"
       }
     }
   }
