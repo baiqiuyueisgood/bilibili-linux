@@ -91,3 +91,25 @@ jobs:
             tmp/build/*.deb
           if-no-files-found: warn
           retention-days: 14
+
+      # 产物同时发到本项目 Release：走 GitHub CDN，比 artifact 的 blob 链接快得多。
+      - name: Publish release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="armv7l-v${BILIBILI_VERSION}"
+          notes="armv7l/armhf 包（小米平板 1）。Electron 43.7.6 + 上游 v1.21.1-1 的 app.asar；解压后 chmod +x bin/bilibili electron/electron 再运行，或直接 dpkg -i 那个 armhf.deb。"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "release $tag exists, replacing assets"
+          else
+            gh release create "$tag" --title "armv7l ${BILIBILI_VERSION}" --notes "$notes"
+          fi
+          gh release upload "$tag" tmp/out/*.tar.gz tmp/out/*.sha256 --clobber
+          if ls tmp/build/*.deb >/dev/null 2>&1; then
+            gh release upload "$tag" tmp/build/*.deb --clobber
+          else
+            echo "no deb produced, tar.gz only"
+          fi
+          gh release view "$tag" --json tagName,assets --jq '.assets[] | "\(.name)\t\(.size)"'
